@@ -1,0 +1,25 @@
+const { spawn } = require('child_process'); const fs = require('fs');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const ch = spawn('google-chrome', ['--headless=new','--no-sandbox','--disable-gpu','--remote-debugging-port=9333','--user-data-dir=/tmp/pr-chrome','about:blank'], { stdio: 'ignore' });
+  await sleep(1500);
+  const tab = (await (await fetch('http://localhost:9333/json')).json()).find((t) => t.type === 'page');
+  const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+  let id = 0; const pend = {}, errs = [];
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend[d.id]) pend[d.id](d); if (d.method === 'Runtime.exceptionThrown') errs.push(JSON.stringify(d.params.exceptionDetails).slice(0,300)); };
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async (e) => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.result?.value;
+  const shot = async (n) => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(`/tmp/vt/${n}.png`, Buffer.from(r.result.data, 'base64')); };
+  await send('Runtime.enable'); await send('Page.enable'); await send('DOM.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send('Page.navigate', { url: 'http://localhost:3112/read' }); await sleep(1500);
+  const doc = (await send('DOM.getDocument')).result.root.nodeId;
+  const n = (await send('DOM.querySelector', { nodeId: doc, selector: '#fileIn' })).result.nodeId;
+  await send('DOM.setFileInputFiles', { nodeId: n, files: ['/workspace/palmread/public/icons/icon-512.png'] }); await sleep(800);
+  console.log('btn', await ev(`document.getElementById('btnContinue').innerText.trim()`), '|', await ev(`document.getElementById('capPrivacy').innerText`));
+  await ev(`document.getElementById('btnContinue').click()`); await sleep(3200); await shot('scan');
+  await sleep(5500); await shot('prev');
+  console.log('view', await ev(`document.querySelector('.view.active').id`), 'obs', await ev(`!!document.querySelector('.pv-obs')`), 'title', await ev(`document.getElementById('pvTitle').innerText`));
+  console.log('errors', errs);
+  ws.close(); ch.kill();
+})();

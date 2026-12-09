@@ -26,5 +26,11 @@ services:
         value: westifatechnologyhub@gmail.com
       - key: ADMIN_PASSWORD
         sync: false          # set in the Render dashboard (never commit it)
+      - key: XAI_API_KEY
+        sync: false          # primary vision provider (xAI Grok)
+      - key: GEMINI_API_KEY
+        sync: false          # fallback vision provider
+      - key: OPENAI_API_KEY
+        sync: false          # optional third provider
       - key: CONTACT_EMAIL
         value: westifatechnologyhub@gmail.com

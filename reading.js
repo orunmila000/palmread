@@ -1,4 +1,5 @@
 'use strict';
+const K = require('./knowledge');
 /*
  * PalmRead interpretation engine.
  * A rules-based palmistry database: each trait the visitor identifies on their own palm maps to
@@ -15,7 +16,11 @@ const OPTIONS = {
   fate: ['none', 'deep', 'faint', 'fromlife'],
   ratio: ['index', 'equal', 'ring'],
   thumb: ['flexible', 'firm'],
-  extras: ['sun', 'mercury', 'marriage', 'travel', 'intuition'],
+  extras: ['sun', 'mercury', 'marriage', 'travel', 'intuition', 'girdle', 'simian'],
+  marks: Object.keys(K.MARKS),
+  phalanx: ['balanced', 'top', 'middle', 'base'],
+  pinky: ['normal', 'short', 'long'],
+  spacing: ['normal', 'wide', 'close'],
   mounts: ['venus', 'jupiter', 'saturn', 'apollo', 'mercury', 'luna', 'mars'],
 };
 
@@ -23,16 +28,24 @@ function normalize(a) {
   a = a || {};
   const one = (k) => (OPTIONS[k].includes(a[k]) ? a[k] : OPTIONS[k][0]);
   const many = (k, max) => [...new Set(Array.isArray(a[k]) ? a[k] : [])].filter((v) => OPTIONS[k].includes(v)).slice(0, max);
+  const lm = (a.mods && typeof a.mods === 'object') ? a.mods : {};
+  const mods = {};
+  for (const ln of ['heart', 'head', 'life', 'fate']) {
+    const m = [...new Set(Array.isArray(lm[ln]) ? lm[ln] : [])].filter((v) => K.LINE_MOD[ln][v]).slice(0, 2);
+    if (m.length) mods[ln] = m;
+  }
+  const observation = String(a.observation || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 700);
   const name = String(a.name || '').replace(/[^\p{L}\p{M}' -]/gu, '').trim().slice(0, 24);
   return {
     name, hand: one('hand'), shape: one('shape'), heart: one('heart'), head: one('head'), life: one('life'),
     fate: one('fate'), ratio: one('ratio'), thumb: one('thumb'),
-    extras: many('extras', 5), mounts: many('mounts', 2),
+    extras: many('extras', 7), mounts: many('mounts', 2), marks: many('marks', 4),
+    phalanx: one('phalanx'), pinky: one('pinky'), spacing: one('spacing'), mods, observation, ai: a.ai === true,
   };
 }
 
 function hash(a) {
-  const s = JSON.stringify([a.hand, a.shape, a.heart, a.head, a.life, a.fate, a.ratio, a.thumb, a.extras, a.mounts]);
+  const s = JSON.stringify([a.hand, a.shape, a.heart, a.head, a.life, a.fate, a.ratio, a.thumb, a.extras, a.mounts, a.marks, a.phalanx, a.pinky, a.spacing, a.mods]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h;
@@ -204,6 +217,8 @@ const EXTRAS = {
   mercury: { where: 'health', text: 'You noted a Mercury line, running toward the little finger. Palmists link it with communication, business sense and an awareness of how your body responds to stress. It is no diagnosis, but a prompt to listen to your body\'s signals and to keep a good routine.' },
   marriage: { where: 'love', text: 'You noted one or more marriage (relationship) lines on the edge of the palm under the little finger. Tradition reads these as the marks of significant partnerships: the clearer the line, the more weight a bond carries. They describe commitment and attachment, and are not fixed predictions of when or whether you marry.' },
   travel: { where: 'path', text: 'You noted travel lines on the outer edge of the palm. They are read as a pull toward journeys, whether across the world or across an inner frontier. Expect moves, trips or study abroad to play a meaningful role in your story.' },
+  girdle: { where: 'love', text: 'You noted a Girdle of Venus, an arc above the heart line. Palmists read it as refined sensitivity, passion and a love of beauty and intensity, with a reminder to keep healthy emotional boundaries.' },
+  simian: { where: 'path', text: 'You noted a simian line, where the head and heart lines run together as one. It is a rare pattern that palmists read as intensity and single-minded focus: when you commit, you commit entirely, and thought and feeling move together. It asks for balance, so that devotion does not become obsession.' },
   intuition: { where: 'path', text: 'You noted an intuition line, a rare curve on the outer palm. Palmists read it as a heightened inner voice: strong gut feeling, vivid dreams and a talent for sensing what is unspoken. Learning to trust it, while checking it against facts, becomes a lifelong skill.' },
 };
 
@@ -314,6 +329,8 @@ function previewReading(raw) {
     title: s.title,
     element: s.element,
     greeting: a.name ? `${a.name}, here is the first glimpse of your palm.` : 'Here is the first glimpse of your palm.',
+    observation: a.observation || '',
+    ai: a.ai,
     teasers: [
       (a.name ? `${who}${s.summary[0].toLowerCase()}${s.summary.slice(1)}` : s.summary).split('. ').slice(0, 2).join('. ') + '.',
       HEART[a.heart].teaser,
@@ -325,6 +342,7 @@ function previewReading(raw) {
       { id: 'health', title: 'Health & Vitality', icon: 'leaf' },
       { id: 'path', title: 'Life Path & Timing', icon: 'path' },
       { id: 'strengths', title: 'Strengths & Challenges', icon: 'star' },
+      ...(a.marks.length ? [{ id: 'marks', title: 'Special Marks & Rare Signs', icon: 'sparkle' }] : []),
       { id: 'lucky', title: 'Lucky Elements & Reflection', icon: 'moon' },
     ],
     seed: h % 1000,
@@ -341,34 +359,57 @@ function fullReading(raw) {
   const mountsFor = (w) => mounts.filter((m) => m.where === w).map((m) => `${m.name}. ${m.text}`);
   const other = mounts.filter((m) => !['love', 'career', 'path'].includes(m.where)).map((m) => m.text);
 
+
+  const modsFor = (ln) => (a.mods[ln] || []).map((m) => K.LINE_MOD[ln][m]);
+  const fingerBits = [K.PHALANX[a.phalanx], a.pinky !== 'normal' && K.PINKY[a.pinky], a.spacing !== 'normal' && K.SPACING[a.spacing]].filter(Boolean);
+  const fingersFor = (w) => fingerBits.filter((f) => f.where === w).map((f) => f.text);
+  const moreMounts = a.mounts.map((m) => K.MOUNT_MORE[m]);
+  const spirit = (sec, key) => (K.SPIRIT[sec] || {})[key];
   const sections = [];
   sections.push({
     id: 'overview', icon: 'hand', title: `Your Palm at a Glance: ${s.title}`,
     paras: [
       (a.name ? `${a.name}, ` : '') + pick(OPEN, h, 1).replace(/^./, (c) => (a.name ? c.toLowerCase() : c)),
+      ...(a.observation ? [`What we see in your palm: ${a.observation}`] : []),
       s.summary,
+      K.VEDIC.shape[a.shape],
       HAND[a.hand],
       HEAD[a.head].mind + ' ' + HEART[a.heart].teaser,
+      K.BACKGROUND,
     ],
+    spirit: spirit('overview', a.shape),
   });
   sections.push({
     id: 'love', icon: 'heart', title: 'Love & Relationships',
-    paras: [HEART[a.heart].love, s.love, RATIO[a.ratio].love, ...extrasFor('love'), ...mountsFor('love'), ...crossFor('love')],
+    paras: [HEART[a.heart].love, ...modsFor('heart'), s.love, RATIO[a.ratio].love, ...extrasFor('love'), ...fingersFor('love'), ...mountsFor('love'), ...crossFor('love')],
+    vedic: K.VEDIC.love, spirit: spirit('love', a.heart),
   });
   sections.push({
     id: 'career', icon: 'compass', title: 'Career & Money',
-    paras: [HEAD[a.head].career, FATE[a.fate].career, s.career, RATIO[a.ratio].career, ...extrasFor('career'), ...mountsFor('career'), ...crossFor('career'), THUMB[a.thumb].path],
+    paras: [HEAD[a.head].career, ...modsFor('head'), FATE[a.fate].career, ...modsFor('fate'), s.career, RATIO[a.ratio].career, ...fingersFor('career'), ...extrasFor('career'), ...mountsFor('career'), ...crossFor('career'), THUMB[a.thumb].path],
+    vedic: K.VEDIC.career, spirit: spirit('career', a.head),
   });
   sections.push({
     id: 'health', icon: 'leaf', title: 'Health & Vitality',
-    paras: [LIFE[a.life].vitality, s.health, ...extrasFor('health'), ...other,
+    paras: [LIFE[a.life].vitality, ...modsFor('life'), s.health, ...extrasFor('health'), ...other,
       'Palmistry describes temperament and energy, not medical fact. If something about your health worries you, please speak to a qualified professional.'],
+    vedic: K.VEDIC.health, spirit: spirit('health', a.life),
   });
   sections.push({
     id: 'path', icon: 'path', title: 'Life Path & Timing',
-    paras: [LIFE[a.life].path, FATE[a.fate].path, ...extrasFor('path'), ...mountsFor('path'), ...crossFor('path'),
+    paras: [LIFE[a.life].path, FATE[a.fate].path, ...extrasFor('path'), ...fingersFor('path'), ...mountsFor('path'), ...moreMounts, ...crossFor('path'),
       'A note on timing: palmists traditionally read the lines like a timeline, with early life near the thumb and wrist and later chapters higher on the palm. Treat any sense of "when" as symbolic. The point is to notice which chapter you are in now and what it asks of you.'],
+    vedic: K.VEDIC.path, spirit: spirit('path', a.fate),
   });
+
+  if (a.marks.length) {
+    sections.push({
+      id: 'marks', icon: 'sparkle', title: 'Special Marks & Rare Signs',
+      paras: ['Small marks on the lines and mounts add detail to a reading. Each carries a traditional meaning, which is read with the line or mount it sits on.',
+        ...a.marks.map((m) => `${K.MARK_NAMES[m]}. ${K.MARKS[m]}`),
+        'Marks are the most open to interpretation of all palm features, and the most easily misread in a photo. Treat them as invitations to reflect, not as predictions.'],
+    });
+  }
 
   const strengths = uniq([
     s.strength, HEART[a.heart].strength, HEAD[a.head].strength, THUMB[a.thumb].strength, RATIO[a.ratio].strength,
@@ -412,4 +453,4 @@ function fullReading(raw) {
   };
 }
 
-module.exports = { normalize, previewReading, fullReading, OPTIONS };
+module.exports = { normalize, previewReading, fullReading, OPTIONS, hash };

@@ -6,6 +6,7 @@ const { layout, view } = require('./lib/layout');
 const { normalize, previewReading, fullReading } = require('./reading');
 const db = require('./lib/db');
 const auth = require('./lib/auth');
+const vision = require('./lib/vision');
 
 const env = process.env;
 const PORT = +env.PORT || 3000;
@@ -35,7 +36,7 @@ app.use((req, res, next) => {
 
 const cfgFor = (req) => ({
   siteUrl: (env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, ''),
-  priceLabel, currency: CURRENCY, email: EMAIL, payments: !!SECRET, demo: DEMO,
+  priceLabel, currency: CURRENCY, email: EMAIL, payments: !!SECRET, demo: DEMO, ai: vision.available(),
 });
 const page = (req, res, opts) => res.type('html').send(layout({ ...opts, cfg: cfgFor(req) }));
 
@@ -89,6 +90,19 @@ app.post('/webhooks/paystack', express.raw({ type: '*/*', limit: '256kb' }), (re
     }
   } catch { /* ignore */ }
   res.sendStatus(200); // readings are restored from the signed link, so nothing to persist
+});
+
+// Photo analysis: the (client-downscaled) image lives only in memory for this request. It is never written or logged.
+app.post('/api/analyze', limit(8, 600000), express.json({ limit: '3mb' }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!vision.available()) return res.json({ fallback: true });
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body && req.body.image) || ''));
+  if (!m || m[1].length < 2000 || m[1].length > 2.6e6) return res.status(400).json({ error: 'Please send a clear JPEG photo of your palm.' });
+  try {
+    const r = await vision.analyze(m[1]);
+    if (r.ok) return res.json({ ok: true, answers: r.answers, preview: previewReading(r.answers), confidence: r.confidence });
+    res.json(r);
+  } catch (e) { console.error('[analyze]', e.message); res.json({ fallback: true, failed: true }); }
 });
 
 app.use(express.json({ limit: '16kb' }));
@@ -173,7 +187,11 @@ const sv = (id) => `<svg class="i"><use href="#i-${id}"/></svg>`;
 function renderFull(r, ref, demo) {
   const sec = r.sections.map((s) => {
     let h = `<section class="r-sec reveal" id="${s.id}"><div class="r-icon">${sv(s.icon)}</div><h2>${esc(s.title)}</h2>`;
-    (s.paras || []).forEach((p) => { h += `<p>${esc(p)}</p>`; });
+    (s.paras || []).forEach((p) => {
+      h += p.startsWith('What we see in your palm: ') ? `<div class="obs"><span>${sv('eye')} What we see in your palm</span><p>${esc(p.slice(26))}</p></div>` : `<p>${esc(p)}</p>`;
+    });
+    if (s.vedic) h += `<div class="callout vedic"><span>Vedic note · Hast Samudrik</span><p>${esc(s.vedic)}</p></div>`;
+    if (s.spirit) h += `<div class="callout spirit"><span>${sv('moon')} Spiritual reflection</span><p><em>“${esc(s.spirit.affirm)}”</em></p><p>${esc(s.spirit.practice)}</p></div>`;
     if (s.bullets) h += `<ul class="r-list good">${s.bullets.map((b) => `<li>${sv('check')}<span>${esc(b)}</span></li>`).join('')}</ul>`;
     (s.paras2 || []).forEach((p) => { h += `<p>${esc(p)}</p>`; });
     if (s.bullets2) h += `<ul class="r-list grow">${s.bullets2.map((b) => `<li>${sv('sparkle')}<span>${esc(b)}</span></li>`).join('')}</ul>`;
@@ -195,7 +213,7 @@ function renderFull(r, ref, demo) {
     <nav class="r-toc no-print">${toc}</nav></header>
   <div class="r-body">${sec}</div>
   <footer class="r-foot"><p class="ref">Order reference: ${esc(ref)}</p>
-    <p class="fine">For entertainment and self-reflection only. Palmistry does not predict the future and this reading is not medical, legal, financial or psychological advice. Keep this page's link to return to your reading.</p>
+    <p class="fine">For entertainment and self-reflection only. ${/* ai note */ ''}Palmistry does not predict the future and this reading is not medical, legal, financial or psychological advice. Keep this page's link to return to your reading.</p>
     <p class="center no-print"><a class="btn btn-ghost" href="/read">Read my other hand</a></p></footer>
 </article>
 <script>document.getElementById('dl').onclick=function(){var t='PALMREAD - '+document.querySelector('.r-hero h1').innerText+'\\n\\n';document.querySelectorAll('.r-sec').forEach(function(s){t+=s.querySelector('h2').innerText.toUpperCase()+'\\n';s.querySelectorAll('p,li,.lucky div').forEach(function(e){t+=(e.tagName==='LI'?'- ':'')+e.innerText.replace(/\\n/g,': ')+'\\n'});t+='\\n'});t+='For entertainment and self-reflection only.\\n';var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='palmread-reading.txt';a.click()};</script>`;

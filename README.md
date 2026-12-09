@@ -1,8 +1,10 @@
 # PalmRead
 
-Guided palm reading by **WESTIFAKAY TECHNOLOGIES**. Visitors photograph (or skip) their palm, identify their own lines from illustrated options, get a free preview, then unlock a full written reading for a one-time **$10.00** through Paystack.
+Guided palm reading by **WESTIFAKAY TECHNOLOGIES**. Visitors upload or take a photo of their palm; an AI vision model reads it automatically (with illustrated guided questions as a fallback), then they get a free preview, then unlock a full written reading for a one-time **$10.00** through Paystack.
 
-- **Honest by design.** No claim of AI photo analysis. The photo never leaves the browser; the reading is composed from a rules-based palmistry interpretation database (`reading.js`) and is deterministic for the same answers.
+- **Automatic photo reading.** `POST /api/analyze` (rate-limited, 8 per 10 min per IP) sends the client-downscaled JPEG to a vision model (`lib/vision.js`). Providers are tried in this order, using whichever keys are set: **xAI Grok** (`XAI_API_KEY`, model `XAI_MODEL`, default grok-4.3) -> **Gemini** (`GEMINI_API_KEY`, `GEMINI_MODEL`, default gemini-flash-latest) -> **OpenAI** (`OPENAI_API_KEY`, `OPENAI_MODEL`, default gpt-4o-mini). The model returns strict JSON (is_palm, blurry, confidence, shape, finger ratio, thumb, line types and modifiers, mounts, marks, an observation). Not-a-palm or low-confidence results ask for a retake with tips. With no key set (or all providers failing) the site falls back to the ten guided questions. The photo is held in memory only, never stored or logged.
+- **Honest by design.** AI only identifies visible features; the reading itself is composed from a rules-based palmistry database (`reading.js` + `knowledge.js`: Western palmistry, elements, fingers, mounts, special marks, Hast Samudrik notes, spiritual-reflection prompts) and is deterministic for the same features. Entertainment and self-reflection only: no health, lifespan or death claims.
+- **Admin unlimited.** Signing in at `/admin/login` also signs the admin in as a user account (ADMIN_EMAIL), who can unlock unlimited full readings with no credits. The admin email cannot be used for public sign-up. Admin can still give users 2 free readings each; new users start at 0.
 - **Lean stack.** Node + Express (the only dependency), server-rendered pages, vanilla JS front end, no build step. PWA manifest and service worker included.
 - **Paid content stays server-side.** The preview endpoint only returns teaser text. The full reading is rendered only from an HMAC-signed link issued after Paystack verifies the payment server-side.
 
@@ -45,6 +47,7 @@ Tests: `npm test` (smoke test of routes, signing, validation and webhook signatu
 | `CONTACT_EMAIL` | westifatechnologyhub@gmail.com | Shown on the site for support and refunds. |
 | `DEMO_UNLOCK` | off | `1` enables the demo unlock button/endpoint (testing only). |
 | `DATABASE_URL` | none | Postgres connection string. Use the **internal** URL on Render. |
+| `XAI_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` | (secret) | Vision providers, tried in that order. None set = guided questions. |
 | `ADMIN_EMAIL` | westifatechnologyhub@gmail.com | Admin panel login email. |
 | `ADMIN_PASSWORD` | none | Admin panel password. Never commit it. Without it the admin login is disabled. |
 | `PGSSL` | auto | Set `off` to disable SSL (local databases). |

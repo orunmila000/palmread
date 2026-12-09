@@ -8,9 +8,9 @@
   <!-- 1. capture -->
   <section class="view active" id="vCapture">
     <div class="wrap narrow center">
-      <span class="eyebrow">Step 1 of 3</span>
+      <span class="eyebrow" id="capEyebrow">Step 1 of 3</span>
       <h1 class="h2">Show us your palm</h1>
-      <p class="lead sm">Take a photo or upload one. It never leaves your device. You will use it as a mirror in the next steps.</p>
+      <p class="lead sm" id="capLead">Take a photo or upload one. It never leaves your device. You will use it as a mirror in the next steps.</p>
 
       <div class="stage" id="stage">
         <video id="video" playsinline muted hidden></video>
@@ -36,9 +36,31 @@
         <button class="btn btn-gold" id="btnContinue">Continue <svg class="i"><use href="#i-arrow"/></svg></button>
         <button class="btn btn-ghost" id="btnRetake">Retake</button>
       </div>
-      <p class="privacy-line"><svg class="i"><use href="#i-shield"/></svg> Your photo stays in your browser. It is never uploaded.</p>
+      <p class="privacy-line" id="capPrivacy"><svg class="i"><use href="#i-shield"/></svg> <span>Your photo stays in your browser. It is never uploaded.</span></p>
       <button class="link-btn" id="btnSkip">Continue without a photo</button>
       <canvas id="canvas" hidden></canvas>
+    </div>
+  </section>
+
+  <!-- 1b. AI scan -->
+  <section class="view" id="vScan">
+    <div class="wrap narrow center">
+      <span class="eyebrow">Reading your palm</span>
+      <h2 class="h2">Tracing your lines</h2>
+      <div class="scan-stage"><img id="scanImg" alt=""><div class="scan"><i class="scan-line"></i><i class="scan-grid"></i></div></div>
+      <ul class="steps-scan" id="scanSteps"></ul>
+    </div>
+  </section>
+
+  <!-- 1c. retake -->
+  <section class="view" id="vRetake">
+    <div class="wrap narrow center">
+      <div class="retake">
+        <h3 id="rtTitle">Let us try that photo again</h3>
+        <p id="rtMsg"></p>
+        <ul id="rtTips"></ul>
+      </div>
+      <div class="cap-actions"><button class="btn btn-gold" id="btnRetry">Take or upload a new photo</button><button class="btn btn-ghost" id="btnManual">Describe my palm instead</button></div>
     </div>
   </section>
 
@@ -104,7 +126,7 @@
         <div id="userBox" hidden>
           <p class="signed-as"><svg class="i"><use href="#i-user"/></svg> Signed in as <b id="signedName"></b> · <a href="/account">My readings</a></p>
           <div id="creditBox" class="credit-box" hidden>
-            <p>You have <b id="creditCount">0</b> free reading<span id="creditPlural">s</span> available.</p>
+            <p id="creditLine">You have <b id="creditCount">0</b> free reading<span id="creditPlural">s</span> available.</p>
             <button class="btn btn-gold btn-block btn-lg" id="btnCredit" type="button">Unlock with 1 free reading</button>
             <p class="or">or pay once</p>
           </div>

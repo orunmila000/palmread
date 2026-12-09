@@ -80,12 +80,12 @@
   var photoUrl = null, stream = null, cur = 0, view = 'vCapture';
   function save() { try { localStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} }
   function show(id) {
-    ['vCapture', 'vQuiz', 'vBuild', 'vPreview'].forEach(function (v) { $(v).classList.toggle('active', v === id); });
+    ['vCapture', 'vScan', 'vRetake', 'vQuiz', 'vBuild', 'vPreview'].forEach(function (v) { $(v).classList.toggle('active', v === id); });
     view = id; window.scrollTo({ top: 0, behavior: 'smooth' });
-    var total = STEPS.length + 2, n = id === 'vCapture' ? 0 : id === 'vQuiz' ? cur + 1 : total - 1;
+    var total = STEPS.length + 2, n = id === 'vCapture' ? 0 : (id === 'vScan' || id === 'vRetake') ? Math.round((total - 1) / 2) : id === 'vQuiz' ? cur + 1 : total - 1;
     $('progressBar').style.width = Math.round(n / (total - 1) * 100) + '%';
     $('stepCount').textContent = id === 'vQuiz' ? (cur + 1) + '/' + STEPS.length : '';
-    $('btnBack').disabled = id === 'vCapture' || id === 'vBuild';
+    $('btnBack').disabled = id === 'vCapture' || id === 'vBuild' || id === 'vScan';
   }
 
   /* ---------- 1. capture ---------- */
@@ -123,9 +123,54 @@
     setTimeout(function () { clearInterval(t); sc.hidden = true; }, 2800);
   }
   $('btnRetake').onclick = function () { photoUrl = null; $('scan').hidden = true; setMode('idle'); };
-  $('btnContinue').onclick = function () { startQuiz(0); };
+  var AI = !!(window.PALM && window.PALM.ai);
+  $('btnContinue').onclick = function () { if (AI && photoUrl) analyze(); else startQuiz(0); };
   $('btnSkip').onclick = function () { stopCam(); startQuiz(0); };
+  if (AI) {
+    $('capEyebrow').textContent = 'Step 1 of 2';
+    $('capLead').textContent = 'Take a photo or upload one. We read your lines automatically, so there is nothing to fill in.';
+    $('capPrivacy').lastElementChild.textContent = 'Your photo is sent securely to an AI for analysis and is never stored by us.';
+    $('btnContinue').firstChild.nodeValue = 'Read my palm '; $('btnSkip').textContent = 'Describe my palm manually instead';
+  }
   setMode('idle');
+
+  /* ---------- 1b. automatic reading ---------- */
+  var SCAN = ['Preparing your photo', 'Detecting hand shape', 'Measuring finger lengths', 'Tracing the heart line', 'Tracing the head line', 'Following the life and fate lines', 'Checking mounts and special marks', 'Weaving your reading'];
+  function downscale(url) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () {
+        var m = 1024, s = Math.min(1, m / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', .82));
+      };
+      im.onerror = rej; im.src = url;
+    });
+  }
+  function retake(reason, tips) {
+    $('rtTitle').textContent = reason === 'not_palm' ? 'We could not see a palm' : reason === 'error' ? 'Something went wrong' : 'That photo is a little hard to read';
+    $('rtMsg').textContent = reason === 'not_palm' ? 'The photo does not seem to show the inside of an open hand. Please try again with your palm facing the camera.' : reason === 'error' ? 'We could not reach the reading service. Please try again, or describe your palm manually.' : 'The lines are not clear enough yet. A sharper, brighter photo will give you a much better reading.';
+    $('rtTips').innerHTML = (tips || []).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('');
+    show('vRetake');
+  }
+  function analyze() {
+    show('vScan'); $('scanImg').src = photoUrl;
+    var ul = $('scanSteps'), i = 0, done = false;
+    ul.innerHTML = SCAN.map(function (s) { return '<li><i></i>' + s + '</li>'; }).join('');
+    var li = ul.children;
+    function tick() { if (i > 0) li[i - 1].className = 'done'; if (i < li.length) { li[i].className = 'on'; i++; } }
+    tick(); var t = setInterval(function () { if (i < li.length - 1 || done) tick(); }, 1500), started = Date.now();
+    function finish(fn) { setTimeout(function () { clearInterval(t); for (var k = 0; k < li.length; k++) li[k].className = 'done'; setTimeout(fn, 500); }, Math.max(0, 6500 - (Date.now() - started))); }
+    downscale(photoUrl).then(function (img) { return post('/api/analyze', { image: img }); }).then(function (x) {
+      var d = x.j || {};
+      if (d.ok) { var nm = A.name; A = d.answers; if (nm) A.name = nm; save(); finish(function () { renderPreview(d.preview); show('vPreview'); }); }
+      else if (d.retake) { clearInterval(t); retake(d.reason, d.tips); }
+      else if (d.fallback) { clearInterval(t); AI = false; alert('Automatic reading is unavailable right now, so we will guide you through a few quick questions.'); startQuiz(0); }
+      else { clearInterval(t); retake('error', []); }
+    }).catch(function () { clearInterval(t); retake('error', []); });
+  }
+  $('btnRetry').onclick = function () { photoUrl = null; $('scan').hidden = true; setMode('idle'); show('vCapture'); };
+  $('btnManual').onclick = function () { startQuiz(0); };
 
   /* ---------- 2. quiz ---------- */
   function startQuiz(i) { cur = i; renderStep(); show('vQuiz'); }
@@ -172,7 +217,8 @@
   $('btnNext').onclick = next;
   $('btnBack').onclick = function () {
     if (view === 'vQuiz') { if (cur > 0) { cur--; renderStep(); show('vQuiz'); } else show('vCapture'); }
-    else if (view === 'vPreview') { cur = STEPS.length - 1; renderStep(); show('vQuiz'); }
+    else if (view === 'vRetake') show('vCapture');
+    else if (view === 'vPreview') { if (A.ai) show('vCapture'); else { cur = STEPS.length - 1; renderStep(); show('vQuiz'); } }
   };
   $('miniPhoto').onclick = function () { $('photoModal').hidden = false; };
   $('photoModal').onclick = function () { this.hidden = true; };
@@ -192,7 +238,7 @@
   var FILLER = ['The shape of your hand and the way your lines meet reveal how this part of your life tends to unfold for you.', 'Your lines suggest a particular rhythm here, with strengths to lean on and a few gentle lessons worth knowing.'];
   function renderPreview(d) {
     $('pvTitle').textContent = d.title; $('pvElement').textContent = d.element + ' hand';
-    $('pvTeasers').innerHTML = d.teasers.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
+    $('pvTeasers').innerHTML = (d.observation ? '<div class="obs pv-obs"><span><svg class="i"><use href="#i-eye"/></svg> What we see in your palm</span><p>' + esc(d.observation) + '</p></div>' : '') + d.teasers.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
     $('pvLocked').innerHTML = d.locked.map(function (l, i) {
       return '<div class="lk"><span class="lockico"><svg class="i"><use href="#i-lock"/></svg></span><h4><svg class="i"><use href="#i-' + l.icon + '"/></svg>' + esc(l.title) + '</h4><p class="blur" aria-hidden="true">' + FILLER[i % 2] + ' ' + FILLER[(i + 1) % 2] + '</p></div>';
     }).join('');
@@ -208,22 +254,26 @@
   }
 
   /* ---------- account-aware unlock ---------- */
-  var me = null, accountsOn = false;
+  var me = null, accountsOn = false, unlimited = false;
+  function creditLabel() { return unlimited ? 'Unlock full reading · free (admin)' : 'Unlock with 1 free reading'; }
   function renderUnlock() {
-    $('authBox').hidden = !(accountsOn && !me);
-    $('userBox').hidden = !(accountsOn && me);
-    $('payForm').hidden = accountsOn;
-    if (me) {
-      $('signedName').textContent = me.name;
-      var c = me.credits || 0;
-      $('creditBox').hidden = c < 1;
+    var who = me || (unlimited ? { name: 'Admin', credits: 0 } : null);
+    $('authBox').hidden = !(accountsOn && !who);
+    $('userBox').hidden = !(accountsOn && who);
+    $('payForm').hidden = accountsOn || unlimited;
+    if (who) {
+      $('signedName').textContent = who.name;
+      var c = who.credits || 0;
+      $('creditBox').hidden = c < 1 && !unlimited;
+      $('btnCredit').textContent = creditLabel();
+      if (unlimited) { $('creditLine').textContent = 'Admin access: unlimited full readings, no credits used.'; $('btnPay').hidden = true; $('payMsg').hidden = true; var o = $('creditBox').querySelector('.or'); if (o) o.hidden = true; }
       $('creditCount').textContent = c; $('creditPlural').textContent = c === 1 ? '' : 's';
       $('btnPay').classList.toggle('btn-gold', c < 1); $('btnPay').classList.toggle('btn-ghost', c >= 1);
     }
   }
   function loadMe() {
     return fetch('/api/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); })
-      .then(function (j) { me = j.user; accountsOn = !!j.accounts; renderUnlock(); }).catch(function () { renderUnlock(); });
+      .then(function (j) { me = j.user; accountsOn = !!j.accounts; unlimited = !!j.unlimited; renderUnlock(); }).catch(function () { renderUnlock(); });
   }
   loadMe();
 
@@ -243,7 +293,7 @@
       var btn = f.querySelector('button[type=submit]'); btn.disabled = true;
       post('/api/auth/' + f.dataset.form, b).then(function (x) {
         btn.disabled = false;
-        if (x.ok && x.j.user) { me = x.j.user; renderUnlock(); var na = document.getElementById('navAcct'); if (na) { na.hidden = false; document.getElementById('navAcctName').textContent = me.name.split(' ')[0]; } }
+        if (x.ok && x.j.user) { me = x.j.user; loadMe(); var na = document.getElementById('navAcct'); if (na) { na.hidden = false; document.getElementById('navAcctName').textContent = me.name.split(' ')[0]; } }
         else m.textContent = x.j.error || 'Something went wrong. Please try again.';
       }).catch(function () { btn.disabled = false; m.textContent = 'Network problem. Please try again.'; });
     };
@@ -269,10 +319,10 @@
     var btn = this; btn.disabled = true; btn.textContent = 'Unlocking…';
     post('/api/unlock-credit', { answers: A }).then(function (x) {
       if (x.ok && x.j.url) { location.href = x.j.url; return; }
-      btn.disabled = false; btn.textContent = 'Unlock with 1 free reading';
+      btn.disabled = false; btn.textContent = creditLabel();
       say(x.j.error || 'Something went wrong. Please try again.');
       loadMe();
-    }).catch(function () { btn.disabled = false; btn.textContent = 'Unlock with 1 free reading'; say('Network problem. Please try again.'); });
+    }).catch(function () { btn.disabled = false; btn.textContent = creditLabel(); say('Network problem. Please try again.'); });
   };
   $('btnDemo').onclick = function () {
     fetch('/api/demo-unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers: A }) })
