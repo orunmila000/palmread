@@ -1,0 +1,101 @@
+<main class="app" id="app" data-price="{{PRICE}}">
+  <div class="app-bar wrap">
+    <button class="icon-btn" id="btnBack" aria-label="Go back"><svg class="i"><use href="#i-back"/></svg></button>
+    <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+    <span class="step-count" id="stepCount"></span>
+  </div>
+
+  <!-- 1. capture -->
+  <section class="view active" id="vCapture">
+    <div class="wrap narrow center">
+      <span class="eyebrow">Step 1 of 3</span>
+      <h1 class="h2">Show us your palm</h1>
+      <p class="lead sm">Take a photo or upload one. It never leaves your device. You will use it as a mirror in the next steps.</p>
+
+      <div class="stage" id="stage">
+        <video id="video" playsinline muted hidden></video>
+        <img id="photo" alt="Your palm" hidden>
+        <div class="placeholder" id="placeholder">
+          <svg viewBox="0 0 100 130" class="ph-hand" aria-hidden="true"><use href="#palm-base"/></svg>
+          <p>Open your dominant hand, palm facing the camera, in good light</p>
+        </div>
+        <div class="guide" id="guide" hidden><svg viewBox="0 0 100 130"><use href="#palm-base"/></svg></div>
+        <div class="scan" id="scan" hidden><i class="scan-line"></i><i class="scan-grid"></i><span class="scan-msg" id="scanMsg"></span></div>
+      </div>
+
+      <div class="cap-actions" id="capActions">
+        <button class="btn btn-gold" id="btnCamera"><svg class="i"><use href="#i-camera"/></svg> Use camera</button>
+        <label class="btn btn-ghost" for="fileIn"><svg class="i"><use href="#i-upload"/></svg> Upload photo</label>
+        <input type="file" id="fileIn" accept="image/*" hidden>
+      </div>
+      <div class="cap-actions" id="camActions" hidden>
+        <button class="btn btn-gold" id="btnShutter"><svg class="i"><use href="#i-camera"/></svg> Capture</button>
+        <button class="btn btn-ghost" id="btnCamCancel">Cancel</button>
+      </div>
+      <div class="cap-actions" id="doneActions" hidden>
+        <button class="btn btn-gold" id="btnContinue">Continue <svg class="i"><use href="#i-arrow"/></svg></button>
+        <button class="btn btn-ghost" id="btnRetake">Retake</button>
+      </div>
+      <p class="privacy-line"><svg class="i"><use href="#i-shield"/></svg> Your photo stays in your browser. It is never uploaded.</p>
+      <button class="link-btn" id="btnSkip">Continue without a photo</button>
+      <canvas id="canvas" hidden></canvas>
+    </div>
+  </section>
+
+  <!-- 2. questions -->
+  <section class="view" id="vQuiz">
+    <div class="wrap narrow">
+      <div class="q-head">
+        <span class="eyebrow" id="qKicker"></span>
+        <h2 class="h2" id="qTitle"></h2>
+        <p class="lead sm" id="qHint"></p>
+      </div>
+      <button class="mini-photo" id="miniPhoto" hidden aria-label="Show my photo"><img id="miniImg" alt=""><span>My palm</span></button>
+      <div class="opts" id="qOpts" role="group"></div>
+      <div class="q-foot"><button class="btn btn-gold" id="btnNext" hidden>Continue <svg class="i"><use href="#i-arrow"/></svg></button></div>
+    </div>
+  </section>
+
+  <!-- 3. building -->
+  <section class="view" id="vBuild">
+    <div class="wrap narrow center">
+      <div class="build-art"><svg viewBox="0 0 100 130" aria-hidden="true"><use href="#palm-base"/></svg><i class="ring"></i></div>
+      <h2 class="h2" id="buildMsg">Gathering your lines</h2>
+      <p class="lead sm">Matching what you saw with the tradition</p>
+    </div>
+  </section>
+
+  <!-- 4. preview -->
+  <section class="view" id="vPreview">
+    <div class="wrap narrow">
+      <div class="center"><span class="eyebrow">Your free preview</span><h2 class="h1 prev-title" id="pvTitle"></h2>
+        <p class="element-badge" id="pvElement"></p></div>
+      <div class="prev-card" id="pvTeasers"></div>
+
+      <div class="locked" id="pvLocked"></div>
+
+      <div class="unlock-card" id="unlock">
+        <div class="uc-head"><svg class="i xl"><use href="#i-lock"/></svg>
+          <h3>Unlock your full reading</h3>
+          <p>Six more sections written for your exact palm, ready to print or save.</p></div>
+        <ul class="uc-list">
+          <li><svg class="i"><use href="#i-check"/></svg>Love, career, health &amp; life path</li>
+          <li><svg class="i"><use href="#i-check"/></svg>Strengths, challenges &amp; lucky elements</li>
+          <li><svg class="i"><use href="#i-check"/></svg>One payment, no subscription</li>
+        </ul>
+        <form id="payForm" novalidate>
+          <label for="email">Your email (for your payment receipt)</label>
+          <input type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" required>
+          <button class="btn btn-gold btn-block btn-lg" id="btnPay" type="submit"><span id="payLabel">Unlock full reading – {{PRICE}}</span></button>
+          <p class="form-msg" id="payMsg" role="status"></p>
+        </form>
+        <button class="btn btn-ghost btn-block" id="btnDemo" hidden>Demo unlock (testing only)</button>
+        <p class="fine"><svg class="i"><use href="#i-shield"/></svg> Secure checkout by Paystack. We never see your card details. 7-day refund promise.</p>
+      </div>
+      <p class="center"><button class="link-btn" id="btnRestart">Start a new reading</button></p>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="photoModal" hidden><button class="modal-x" aria-label="Close">&times;</button><img id="modalImg" alt="Your palm"></div>
+<script src="/app.js" defer></script>

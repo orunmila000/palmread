@@ -1,0 +1,11 @@
+{
+  "name": "palmread",
+  "version": "1.0.0",
+  "description": "PalmRead by WESTIFAKAY TECHNOLOGIES - a guided palmistry reading with a free preview and a $10 full reading.",
+  "main": "server.js",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js", "test": "node test/smoke.js" },
+  "dependencies": { "express": "^4.21.2" }
+}

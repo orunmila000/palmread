@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: palmread
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PAYSTACK_SECRET_KEY
+        sync: false          # add in the Render dashboard (never commit it)
+      - key: PAYSTACK_CURRENCY
+        value: USD           # use NGN if your Paystack account does not support USD
+      - key: PRICE_MINOR
+        value: "1000"        # minor units: 1000 = $10.00 (or 1000 kobo = N10; set e.g. 1500000 for N15,000)
+      - key: SESSION_SECRET
+        generateValue: true  # signs reading links
+      - key: SITE_URL
+        sync: false          # e.g. https://palmread.onrender.com (optional; auto-detected)
+      - key: CONTACT_EMAIL
+        value: westifatechnologyhub@gmail.com
