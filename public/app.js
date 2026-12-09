@@ -255,9 +255,9 @@
 
   /* ---------- account-aware unlock ---------- */
   var me = null, accountsOn = false, unlimited = false;
-  function creditLabel() { return unlimited ? 'Unlock full reading · free (admin)' : 'Unlock with 1 free reading'; }
+  function creditLabel() { return unlimited ? 'Unlock full reading' : 'Unlock with 1 free reading'; }
   function renderUnlock() {
-    var who = me || (unlimited ? { name: 'Admin', credits: 0 } : null);
+    var who = me || (unlimited ? { name: '', credits: 0 } : null);
     $('authBox').hidden = !(accountsOn && !who);
     $('userBox').hidden = !(accountsOn && who);
     $('payForm').hidden = accountsOn || unlimited;
@@ -266,7 +266,7 @@
       var c = who.credits || 0;
       $('creditBox').hidden = c < 1 && !unlimited;
       $('btnCredit').textContent = creditLabel();
-      if (unlimited) { $('creditLine').textContent = 'Admin access: unlimited full readings, no credits used.'; $('btnPay').hidden = true; $('payMsg').hidden = true; var o = $('creditBox').querySelector('.or'); if (o) o.hidden = true; }
+      if (unlimited) { $('creditLine').textContent = ''; $('btnPay').hidden = true; $('payMsg').hidden = true; var o = $('creditBox').querySelector('.or'); if (o) o.hidden = true; }
       $('creditCount').textContent = c; $('creditPlural').textContent = c === 1 ? '' : 's';
       $('btnPay').classList.toggle('btn-gold', c < 1); $('btnPay').classList.toggle('btn-ghost', c >= 1);
     }
