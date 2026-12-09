@@ -83,11 +83,40 @@
           <li><svg class="i"><use href="#i-check"/></svg>Strengths, challenges &amp; lucky elements</li>
           <li><svg class="i"><use href="#i-check"/></svg>One payment, no subscription</li>
         </ul>
-        <form id="payForm" novalidate>
+        <!-- signed out: account first -->
+        <div id="authBox" hidden>
+          <div class="tabs" role="tablist"><button class="tab on" data-tab="signup" type="button">Create account</button><button class="tab" data-tab="login" type="button">Sign in</button></div>
+          <p class="auth-note">Create a free account so your full reading is saved to it. Then unlock with a free reading if you have one, or pay once.</p>
+          <form class="aform auth-form" data-form="signup" novalidate>
+            <label>Your name<input type="text" name="name" autocomplete="name" maxlength="40" required></label>
+            <label>Email<input type="email" name="email" autocomplete="email" required></label>
+            <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+            <p class="fine">At least 8 characters.</p>
+            <button class="btn btn-gold btn-block" type="submit">Create account &amp; continue</button>
+            <p class="form-msg" role="status"></p></form>
+          <form class="aform auth-form" data-form="login" hidden novalidate>
+            <label>Email<input type="email" name="email" autocomplete="email" required></label>
+            <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+            <button class="btn btn-gold btn-block" type="submit">Sign in &amp; continue</button>
+            <p class="form-msg" role="status"></p></form>
+        </div>
+        <!-- signed in -->
+        <div id="userBox" hidden>
+          <p class="signed-as"><svg class="i"><use href="#i-user"/></svg> Signed in as <b id="signedName"></b> · <a href="/account">My readings</a></p>
+          <div id="creditBox" class="credit-box" hidden>
+            <p>You have <b id="creditCount">0</b> free reading<span id="creditPlural">s</span> available.</p>
+            <button class="btn btn-gold btn-block btn-lg" id="btnCredit" type="button">Unlock with 1 free reading</button>
+            <p class="or">or pay once</p>
+          </div>
+          <button class="btn btn-gold btn-block btn-lg" id="btnPay" type="button"><span id="payLabel">Unlock full reading – {{PRICE}}</span></button>
+          <p class="form-msg" id="payMsg" role="status"></p>
+        </div>
+        <!-- accounts unavailable: legacy email checkout -->
+        <form id="payForm" hidden novalidate>
           <label for="email">Your email (for your payment receipt)</label>
           <input type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" required>
-          <button class="btn btn-gold btn-block btn-lg" id="btnPay" type="submit"><span id="payLabel">Unlock full reading – {{PRICE}}</span></button>
-          <p class="form-msg" id="payMsg" role="status"></p>
+          <button class="btn btn-gold btn-block btn-lg" id="btnPayLegacy" type="submit"><span>Unlock full reading – {{PRICE}}</span></button>
+          <p class="form-msg" id="payMsgLegacy" role="status"></p>
         </form>
         <button class="btn btn-ghost btn-block" id="btnDemo" hidden>Demo unlock (testing only)</button>
         <p class="fine"><svg class="i"><use href="#i-shield"/></svg> Secure checkout by Paystack. We never see your card details. 7-day refund promise.</p>

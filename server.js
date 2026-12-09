@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const path = require('path');
 const { layout, view } = require('./lib/layout');
 const { normalize, previewReading, fullReading } = require('./reading');
+const db = require('./lib/db');
+const auth = require('./lib/auth');
 
 const env = process.env;
 const PORT = +env.PORT || 3000;
@@ -13,6 +15,10 @@ const SECRET = env.PAYSTACK_SECRET_KEY || '';
 const DEMO = env.DEMO_UNLOCK === '1' || env.DEMO_UNLOCK === 'true';
 const EMAIL = env.CONTACT_EMAIL || 'westifatechnologyhub@gmail.com';
 const SIGN_KEY = env.SESSION_SECRET || (SECRET ? crypto.createHash('sha256').update('palmread:' + SECRET).digest('hex') : crypto.randomBytes(32).toString('hex'));
+const ADMIN_EMAIL = (env.ADMIN_EMAIL || 'westifatechnologyhub@gmail.com').trim().toLowerCase();
+const ADMIN_PASSWORD = env.ADMIN_PASSWORD || '';
+const SESS = auth.sessions(SIGN_KEY);
+const USER_TTL = 30 * 86400e3, ADMIN_TTL = 12 * 3600e3;
 if (!env.SESSION_SECRET && !SECRET) console.warn('[palmread] No SESSION_SECRET / PAYSTACK_SECRET_KEY: reading links will stop working after a restart.');
 
 let priceLabel;
@@ -76,7 +82,11 @@ app.post('/webhooks/paystack', express.raw({ type: '*/*', limit: '256kb' }), (re
   if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return res.sendStatus(401);
   try {
     const ev = JSON.parse(req.body.toString());
-    if (ev.event === 'charge.success') console.log('[paystack] charge.success', ev.data && ev.data.reference, ev.data && ev.data.amount, ev.data && ev.data.currency);
+    if (ev.event === 'charge.success' && ev.data) {
+      console.log('[paystack] charge.success', ev.data.reference, ev.data.amount, ev.data.currency);
+      const d = ev.data;
+      if (d.status === 'success' && d.metadata && d.metadata.product === 'palmread-full-reading' && d.currency === CURRENCY && d.amount >= PRICE_MINOR) recordPaid(d, d.reference);
+    }
   } catch { /* ignore */ }
   res.sendStatus(200); // readings are restored from the signed link, so nothing to persist
 });
@@ -89,7 +99,10 @@ app.post('/api/preview', limit(60, 60000), (req, res) => {
 
 app.post('/api/checkout', limit(10, 60000), async (req, res) => {
   const answers = normalize(req.body && req.body.answers);
-  const email = String((req.body && req.body.email) || '').trim();
+  let email = String((req.body && req.body.email) || '').trim();
+  const user = await loggedInUser(req);
+  if (db.enabled && !user) return res.status(401).json({ error: 'auth_required', message: 'Please create an account or sign in to unlock your reading.' });
+  if (user) email = user.email;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) return res.status(400).json({ error: 'Please enter a valid email address.' });
   if (!SECRET) return res.status(503).json({ error: 'not_configured', message: 'Payments are not set up yet. Please check back soon.' });
   try {
@@ -98,7 +111,7 @@ app.post('/api/checkout', limit(10, 60000), async (req, res) => {
     const j = await paystack('POST', '/transaction/initialize', {
       email, amount: PRICE_MINOR, currency: CURRENCY, reference: ref,
       callback_url: `${site}/paid`,
-      metadata: { product: 'palmread-full-reading', answers, cancel_action: `${site}/read?cancelled=1` },
+      metadata: { product: 'palmread-full-reading', answers, userId: user ? user.id : undefined, cancel_action: `${site}/read?cancelled=1` },
     });
     if (!j.status) { console.error('[paystack] init failed', j.message); return res.status(502).json({ error: 'We could not start the checkout. Please try again.' }); }
     res.json({ url: j.data.authorization_url });
@@ -118,6 +131,7 @@ app.get('/paid', async (req, res) => {
     const ok = j.status && d.status === 'success' && d.currency === CURRENCY && d.amount >= PRICE_MINOR
       && d.metadata && d.metadata.product === 'palmread-full-reading';
     if (!ok) return res.redirect('/read?payment=failed');
+    await recordPaid(d, ref);
     res.redirect('/r/' + makeToken(d.metadata.answers, ref));
   } catch (e) {
     console.error('[paystack] verify error', e.message);
@@ -130,6 +144,27 @@ app.post('/api/demo-unlock', limit(20, 60000), (req, res) => {
   if (!DEMO) return res.status(404).json({ error: 'Not available' });
   res.json({ url: '/r/' + makeToken(req.body && req.body.answers, 'DEMO') });
 });
+
+
+/* ---------- accounts, credits, admin ---------- */
+require('./lib/accounts')(app, {
+  layout, view, cfgFor, SESS, limit, SECRET, CURRENCY, PRICE_MINOR, paystack, makeToken, normalize,
+  previewTitle: (a) => previewReading(a).title,
+  ADMIN_EMAIL, ADMIN_PASSWORD, USER_TTL, ADMIN_TTL,
+});
+async function loggedInUser(req) {
+  if (!db.enabled) return null;
+  const s = SESS.read(auth.cookies(req).pr_sess);
+  if (!s || s.k !== 'u') return null;
+  try { return await db.findUserById(s.id); } catch (e) { console.error('[db]', e.message); return null; }
+}
+// Save a verified paid reading to the buyer's account (idempotent on the Paystack reference).
+async function recordPaid(d, ref) {
+  const uid = d.metadata && +d.metadata.userId;
+  if (!db.enabled || !uid) return;
+  try { await db.addReading({ userId: uid, reference: ref, kind: 'paid', answers: normalize(d.metadata.answers), title: previewReading(d.metadata.answers).title, amount: d.amount, currency: d.currency }); }
+  catch (e) { console.error('[db] recordPaid', e.message); }
+}
 
 /* ---------- pages ---------- */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -189,5 +224,8 @@ app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', extensions: ['html'] }));
 app.use((req, res) => page(req, res.status(404), { title: 'Not found', noindex: true, body: '<section class="page-hero"><div class="wrap narrow center"><h1>Page not found</h1><p class="lead">That page has drifted off the map.</p><a class="btn btn-gold" href="/">Back home</a></div></section>' }));
 
-if (require.main === module) app.listen(PORT, () => console.log(`PalmRead on :${PORT} · ${priceLabel} · payments ${SECRET ? 'on' : 'OFF'}${DEMO ? ' · DEMO unlock ON' : ''}`));
+if (require.main === module) {
+  db.migrate().then(() => console.log('[db] ready')).catch((e) => console.error('[db] migrate failed:', e.message));
+  app.listen(PORT, () => console.log(`PalmRead on :${PORT} · ${priceLabel} · payments ${SECRET ? 'on' : 'OFF'} · accounts ${db.enabled ? 'on' : 'OFF'} · admin ${ADMIN_PASSWORD ? 'on' : 'no password'}${DEMO ? ' · DEMO unlock ON' : ''}`));
+}
 module.exports = app;

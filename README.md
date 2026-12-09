@@ -24,6 +24,15 @@ Without `PAYSTACK_SECRET_KEY` checkout shows a clear "payments not set up" messa
 
 Tests: `npm test` (smoke test of routes, signing, validation and webhook signature). `node test/e2e.js` drives the whole flow in headless Chrome against a running server started with `DEMO_UNLOCK=1`.
 
+## Accounts, free readings and the admin panel
+
+- **Accounts.** The free preview needs no account. At the unlock step the visitor creates an account (name, email, password) or signs in. Passwords are hashed with scrypt; the session is a signed, HttpOnly cookie (30 days).
+- **My readings (`/account`).** Lists every full reading the user unlocked (paid or free) with the free-reading balance.
+- **Free reading credits.** Every account starts with `free_credits = 0`. If the admin grants credits, the unlock step shows "Unlock with 1 free reading", which spends one credit and unlocks without Paystack (done atomically in the database).
+- **Admin panel (`/admin`).** Signs in with `ADMIN_EMAIL` + `ADMIN_PASSWORD` (constant-time comparison, rate-limited to 8 attempts per 15 minutes per IP, 12-hour session). It shows stats (users, paid unlocks, free unlocks, revenue, unused credits) and a searchable user list with signup date, credits, unlocks and amount paid. Per user: **Give 2 free readings**, a custom number, and **Revoke** (sets credits to 0).
+- **Storage.** Postgres via `DATABASE_URL` (a free Render Postgres `palmread-db` in Frankfurt). Tables are created automatically on start. Without `DATABASE_URL`, accounts and the admin panel are disabled and the site falls back to the email + signed-link checkout.
+- Paid readings are recorded when Paystack's redirect (`/paid`) or the signed webhook confirms them, so a closed browser does not lose the record.
+
 ## Environment variables
 
 | Variable | Default | Purpose |
@@ -35,6 +44,10 @@ Tests: `npm test` (smoke test of routes, signing, validation and webhook signatu
 | `SITE_URL` | auto from request | Public URL, used for the Paystack callback, canonical URLs and OG tags. |
 | `CONTACT_EMAIL` | westifatechnologyhub@gmail.com | Shown on the site for support and refunds. |
 | `DEMO_UNLOCK` | off | `1` enables the demo unlock button/endpoint (testing only). |
+| `DATABASE_URL` | none | Postgres connection string. Use the **internal** URL on Render. |
+| `ADMIN_EMAIL` | westifatechnologyhub@gmail.com | Admin panel login email. |
+| `ADMIN_PASSWORD` | none | Admin panel password. Never commit it. Without it the admin login is disabled. |
+| `PGSSL` | auto | Set `off` to disable SSL (local databases). |
 | `PORT` | `3000` | HTTP port (Render sets this). |
 
 ## Paystack setup
@@ -56,6 +69,9 @@ Tests: `npm test` (smoke test of routes, signing, validation and webhook signatu
 server.js        Express app: pages, preview/checkout APIs, Paystack verify + webhook, signed tokens
 reading.js       Interpretation database + reading composer (deterministic)
 lib/layout.js    HTML shell, SVG icon sprite, SEO/OG tags
+lib/db.js        Postgres access (users, readings, credit log)
+lib/auth.js      scrypt password hashing, signed session cookies
+lib/accounts.js  Account API, My readings, admin panel
 views/           Page content (home, read, about, faq, terms, privacy)
 public/          styles.css, app.js (flow), logo/favicon/icons, manifest, service worker
 tools/           make-icons.js regenerates logo/icons/OG image (needs Chrome)

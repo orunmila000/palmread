@@ -20,5 +20,11 @@ services:
         generateValue: true  # signs reading links
       - key: SITE_URL
         sync: false          # e.g. https://palmread.onrender.com (optional; auto-detected)
+      - key: DATABASE_URL
+        sync: false          # internal connection string of the palmread-db Postgres
+      - key: ADMIN_EMAIL
+        value: westifatechnologyhub@gmail.com
+      - key: ADMIN_PASSWORD
+        sync: false          # set in the Render dashboard (never commit it)
       - key: CONTACT_EMAIL
         value: westifatechnologyhub@gmail.com

@@ -201,21 +201,78 @@
     if (q.get('payment') === 'failed') say('We could not confirm that payment. If you were charged, email us and we will sort it out.', 0);
     else if (q.get('cancelled')) say('Payment cancelled. Your preview is still here whenever you are ready.', 1);
   }
-  function say(msg, ok) { var m = $('payMsg'); m.textContent = msg; m.className = 'form-msg' + (ok ? ' ok' : ''); }
+  function say(msg, ok, id) { var m = $(id || 'payMsg'); m.textContent = msg; m.className = 'form-msg' + (ok ? ' ok' : ''); }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); });
+  }
 
+  /* ---------- account-aware unlock ---------- */
+  var me = null, accountsOn = false;
+  function renderUnlock() {
+    $('authBox').hidden = !(accountsOn && !me);
+    $('userBox').hidden = !(accountsOn && me);
+    $('payForm').hidden = accountsOn;
+    if (me) {
+      $('signedName').textContent = me.name;
+      var c = me.credits || 0;
+      $('creditBox').hidden = c < 1;
+      $('creditCount').textContent = c; $('creditPlural').textContent = c === 1 ? '' : 's';
+      $('btnPay').classList.toggle('btn-gold', c < 1); $('btnPay').classList.toggle('btn-ghost', c >= 1);
+    }
+  }
+  function loadMe() {
+    return fetch('/api/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); })
+      .then(function (j) { me = j.user; accountsOn = !!j.accounts; renderUnlock(); }).catch(function () { renderUnlock(); });
+  }
+  loadMe();
+
+  // tabs + auth forms inside the unlock card
+  var authBox = $('authBox');
+  [].forEach.call(authBox.querySelectorAll('.tab'), function (t) {
+    t.onclick = function () {
+      [].forEach.call(authBox.querySelectorAll('.tab'), function (x) { x.classList.toggle('on', x === t); });
+      [].forEach.call(authBox.querySelectorAll('.auth-form'), function (f) { f.hidden = f.dataset.form !== t.dataset.tab; });
+    };
+  });
+  [].forEach.call(authBox.querySelectorAll('.auth-form'), function (f) {
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var b = {}; new FormData(f).forEach(function (v, k) { b[k] = v; });
+      var m = f.querySelector('.form-msg'); m.textContent = ''; m.className = 'form-msg';
+      var btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      post('/api/auth/' + f.dataset.form, b).then(function (x) {
+        btn.disabled = false;
+        if (x.ok && x.j.user) { me = x.j.user; renderUnlock(); var na = document.getElementById('navAcct'); if (na) { na.hidden = false; document.getElementById('navAcctName').textContent = me.name.split(' ')[0]; } }
+        else m.textContent = x.j.error || 'Something went wrong. Please try again.';
+      }).catch(function () { btn.disabled = false; m.textContent = 'Network problem. Please try again.'; });
+    };
+  });
+
+  function checkout(btn, labelEl, msgId, email) {
+    var label = labelEl.textContent; btn.disabled = true; labelEl.textContent = 'Opening secure checkout…'; say('', 0, msgId);
+    post('/api/checkout', { email: email, answers: A }).then(function (x) {
+      if (x.ok && x.j.url) { location.href = x.j.url; return; }
+      if (x.status === 401) { me = null; renderUnlock(); }
+      say(x.j.message || x.j.error || 'Something went wrong. Please try again.', 0, msgId);
+      btn.disabled = false; labelEl.textContent = label;
+    }).catch(function () { say('Network problem. Please try again.', 0, msgId); btn.disabled = false; labelEl.textContent = label; });
+  }
+  $('btnPay').onclick = function () { checkout(this, $('payLabel'), 'payMsg'); };
   $('payForm').onsubmit = function (e) {
     e.preventDefault();
-    var email = $('email').value.trim(), btn = $('btnPay');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { say('Please enter a valid email address.'); $('email').focus(); return; }
-    btn.disabled = true; $('payLabel').textContent = 'Opening secure checkout…'; say('');
-    fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email, answers: A }) })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (x) {
-        if (x.ok && x.j.url) { location.href = x.j.url; return; }
-        say(x.j.message || x.j.error || 'Something went wrong. Please try again.');
-        btn.disabled = false; $('payLabel').textContent = 'Unlock full reading – ' + window.PALM.price;
-      })
-      .catch(function () { say('Network problem. Please try again.'); btn.disabled = false; $('payLabel').textContent = 'Unlock full reading – ' + window.PALM.price; });
+    var email = $('email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { say('Please enter a valid email address.', 0, 'payMsgLegacy'); $('email').focus(); return; }
+    checkout($('btnPayLegacy'), $('btnPayLegacy').querySelector('span'), 'payMsgLegacy', email);
+  };
+  $('btnCredit').onclick = function () {
+    var btn = this; btn.disabled = true; btn.textContent = 'Unlocking…';
+    post('/api/unlock-credit', { answers: A }).then(function (x) {
+      if (x.ok && x.j.url) { location.href = x.j.url; return; }
+      btn.disabled = false; btn.textContent = 'Unlock with 1 free reading';
+      say(x.j.error || 'Something went wrong. Please try again.');
+      loadMe();
+    }).catch(function () { btn.disabled = false; btn.textContent = 'Unlock with 1 free reading'; say('Network problem. Please try again.'); });
   };
   $('btnDemo').onclick = function () {
     fetch('/api/demo-unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers: A }) })
