@@ -154,3 +154,5 @@ p{margin:0 0 1.1em}.lead{font-size:clamp(1.05rem,1.8vw,1.22rem);color:var(--mute
 .retake{background:rgba(255,140,154,.08);border:1px solid rgba(255,140,154,.35);border-radius:18px;padding:1.2rem 1.3rem;text-align:left;margin:1.2rem 0}.retake h3{font-size:1.5rem;margin:0 0 .6rem}.retake ul{margin:.5rem 0 0;padding-left:1.1rem;color:var(--muted)}
 .ai-note{font-size:.84rem;color:var(--dim);margin:.4rem 0 0}.mode-links{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}
 .pv-obs{margin-bottom:1.2rem}
+.nav-auth{display:inline-flex;align-items:center;gap:.7rem;margin-left:auto}.nav-auth>a:first-child{color:var(--text);text-decoration:none;font-size:.92rem;font-weight:600}.nav-auth+.nav-cta,.nav-acct+.nav-auth+.nav-cta{margin-left:.6rem}.nav-acct:not([hidden])+.nav-auth{display:none}
+@media (max-width:600px){.nav-auth>a:first-child{display:none}.nav-auth .btn{padding:.45rem .8rem;font-size:.85rem}.site-header .nav-cta{padding:.45rem .8rem;font-size:.85rem}}

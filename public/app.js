@@ -92,7 +92,7 @@
   var video = $('video'), photo = $('photo');
   function setMode(m) {
     $('capActions').hidden = m !== 'idle'; $('camActions').hidden = m !== 'cam'; $('doneActions').hidden = m !== 'done';
-    $('btnSkip').hidden = m === 'done'; $('placeholder').hidden = m !== 'idle'; $('guide').hidden = m !== 'cam';
+     $('placeholder').hidden = m !== 'idle'; $('guide').hidden = m !== 'cam';
     video.hidden = m !== 'cam'; photo.hidden = m !== 'done';
   }
   function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
@@ -123,14 +123,14 @@
     setTimeout(function () { clearInterval(t); sc.hidden = true; }, 2800);
   }
   $('btnRetake').onclick = function () { photoUrl = null; $('scan').hidden = true; setMode('idle'); };
-  var AI = !!(window.PALM && window.PALM.ai);
-  $('btnContinue').onclick = function () { if (AI && photoUrl) analyze(); else startQuiz(0); };
-  $('btnSkip').onclick = function () { stopCam(); startQuiz(0); };
+  var AI = true;
+  $('btnContinue').onclick = function () { if (photoUrl) analyze(); };
+  $('btnSkip').hidden = true; $('btnSkip').style.display = 'none';
   if (AI) {
     $('capEyebrow').textContent = 'Step 1 of 2';
     $('capLead').textContent = 'Take a photo or upload one. We read your lines automatically, so there is nothing to fill in.';
     $('capPrivacy').lastElementChild.textContent = 'Your photo is sent securely to an AI for analysis and is never stored by us.';
-    $('btnContinue').firstChild.nodeValue = 'Read my palm '; $('btnSkip').textContent = 'Describe my palm manually instead';
+    $('btnContinue').firstChild.nodeValue = 'Read my palm '; 
   }
   setMode('idle');
 
@@ -149,7 +149,7 @@
   }
   function retake(reason, tips) {
     $('rtTitle').textContent = reason === 'not_palm' ? 'We could not see a palm' : reason === 'error' ? 'Something went wrong' : 'That photo is a little hard to read';
-    $('rtMsg').textContent = reason === 'not_palm' ? 'The photo does not seem to show the inside of an open hand. Please try again with your palm facing the camera.' : reason === 'error' ? 'We could not reach the reading service. Please try again, or describe your palm manually.' : 'The lines are not clear enough yet. A sharper, brighter photo will give you a much better reading.';
+    $('rtMsg').textContent = reason === 'not_palm' ? 'The photo does not seem to show the inside of an open hand. Please try again with your palm facing the camera.' : reason === 'error' ? 'We could not reach the reading service. Please try again in a moment.' : 'The lines are not clear enough yet. A sharper, brighter photo will give you a much better reading.';
     $('rtTips').innerHTML = (tips || []).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('');
     show('vRetake');
   }
@@ -165,12 +165,12 @@
       var d = x.j || {};
       if (d.ok) { var nm = A.name; A = d.answers; if (nm) A.name = nm; save(); finish(function () { renderPreview(d.preview); show('vPreview'); }); }
       else if (d.retake) { clearInterval(t); retake(d.reason, d.tips); }
-      else if (d.fallback) { clearInterval(t); AI = false; alert('Automatic reading is unavailable right now, so we will guide you through a few quick questions.'); startQuiz(0); }
+      else if (d.fallback) { clearInterval(t); retake('error', []); }
       else { clearInterval(t); retake('error', []); }
     }).catch(function () { clearInterval(t); retake('error', []); });
   }
   $('btnRetry').onclick = function () { photoUrl = null; $('scan').hidden = true; setMode('idle'); show('vCapture'); };
-  $('btnManual').onclick = function () { startQuiz(0); };
+  $('btnManual').style.display = 'none';
 
   /* ---------- 2. quiz ---------- */
   function startQuiz(i) { cur = i; renderStep(); show('vQuiz'); }
